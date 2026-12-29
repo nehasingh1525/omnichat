@@ -15,6 +15,7 @@ import {
   registerUser,
   resetPasswordWithToken,
   revokeSessionById,
+  sanitizeSettingsForUser,
   updateProfile,
 } from "../services/authService.js";
 
@@ -58,7 +59,7 @@ router.post("/register", authLimiter, (req, res, next) => {
       ipAddress: req.ip,
     });
     setSessionCookie(res, session.token, session.expiresAt);
-    const settings = ensureUserSettings(user.id);
+    const settings = sanitizeSettingsForUser(ensureUserSettings(user.id), user.role);
     res.status(201).json({ user, settings });
   } catch (err) {
     next(err);
@@ -74,7 +75,7 @@ router.post("/login", authLimiter, (req, res, next) => {
       ipAddress: req.ip,
     });
     setSessionCookie(res, session.token, session.expiresAt);
-    const settings = ensureUserSettings(user.id);
+    const settings = sanitizeSettingsForUser(ensureUserSettings(user.id), user.role);
     res.json({ user, settings });
   } catch (err) {
     next(err);
@@ -90,7 +91,7 @@ router.post("/logout", requireAuth, (req, res) => {
 });
 
 router.get("/me", requireAuth, (req, res) => {
-  const settings = ensureUserSettings(req.user!.id);
+  const settings = sanitizeSettingsForUser(ensureUserSettings(req.user!.id), req.user!.role);
   res.json({ user: req.user, settings });
 });
 

@@ -1,15 +1,51 @@
-import type {
-  Attachment,
-  Conversation,
-  ConversationDetail,
-  InterfaceMode,
-  Message,
-  MessageMetadata,
-  MessageRole,
+import {
+  PUBLIC_MODEL_NAME,
+  type Attachment,
+  type Conversation,
+  type ConversationDetail,
+  type InterfaceMode,
+  type Message,
+  type MessageMetadata,
+  type MessageRole,
 } from "@omnichat/shared";
 import { getDb, nowIso } from "../db/index.js";
 import { HttpError } from "../middleware/error.js";
 import { generateId, generateOpaqueToken } from "../security/crypto.js";
+
+export function maskMessageForPublic(msg: Message): Message {
+  return {
+    ...msg,
+    providerId: null,
+    providerSlug: "omnichat",
+    providerName: "OmniChat",
+    model: PUBLIC_MODEL_NAME,
+    usage: null,
+    metadata: msg.metadata
+      ? {
+          feedback: msg.metadata.feedback ?? null,
+          finishReason: msg.metadata.finishReason,
+          thinkingMode: msg.metadata.thinkingMode,
+        }
+      : null,
+  };
+}
+
+export function maskConversationForPublic(conv: Conversation): Conversation {
+  return {
+    ...conv,
+    lastProviderId: null,
+    lastModel: conv.lastModel ? PUBLIC_MODEL_NAME : null,
+  };
+}
+
+export function maskConversationDetailForPublic<T extends Omit<ConversationDetail, "userId">>(conv: T): T {
+  return {
+    ...conv,
+    lastProviderId: null,
+    lastModel: conv.lastModel ? PUBLIC_MODEL_NAME : null,
+    messages: conv.messages.map(maskMessageForPublic),
+  };
+}
 
 function parseJson<T>(raw: string | null | undefined): T | null {
   if (!raw) return null;

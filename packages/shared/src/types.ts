@@ -1,3 +1,7 @@
+export type UserRole = "admin" | "user";
+export const PUBLIC_MODEL_ID = "omni-1.0";
+export const PUBLIC_MODEL_NAME = "Omni 1.0";
+
 export type InterfaceMode = "chatgpt" | "claude";
 export type ThemeMode = "dark" | "light" | "system";
 export type MessageRole = "system" | "user" | "assistant" | "tool";
@@ -10,6 +14,7 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  role: UserRole;
   avatarUrl: string | null;
   authProvider: "local" | "google";
   createdAt: string;

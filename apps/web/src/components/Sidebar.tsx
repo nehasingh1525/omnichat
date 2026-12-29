@@ -191,6 +191,7 @@ function ConversationItem({
 function UserPopoverMenu({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const { user, resolvedTheme, setTheme, interfaceMode, setInterfaceMode, logout } = useAppStore();
+  const isAdmin = user?.role === "admin";
 
   const go = (path: string) => {
     onClose();
@@ -262,29 +263,33 @@ function UserPopoverMenu({ onClose }: { onClose: () => void }) {
         <ChevronRight className="h-3.5 w-3.5 opacity-50" />
       </button>
 
-      <div className="my-1 border-t" style={{ borderColor: "var(--border-subtle)" }} />
+      {isAdmin && (
+        <>
+          <div className="my-1 border-t" style={{ borderColor: "var(--border-subtle)" }} />
 
-      <button
-        type="button"
-        onClick={() => go("/providers")}
-        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
-        style={{ color: "var(--text-primary)" }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
-        onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-      >
-        <KeyRound className="h-4 w-4 opacity-70" /> API Keys & Providers
-      </button>
+          <button
+            type="button"
+            onClick={() => go("/providers")}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
+            style={{ color: "var(--text-primary)" }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            <KeyRound className="h-4 w-4 opacity-70" /> API Keys & Providers
+          </button>
 
-      <button
-        type="button"
-        onClick={() => go("/usage")}
-        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
-        style={{ color: "var(--text-primary)" }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
-        onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-      >
-        <BarChart3 className="h-4 w-4 opacity-70" /> Usage Analytics
-      </button>
+          <button
+            type="button"
+            onClick={() => go("/usage")}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
+            style={{ color: "var(--text-primary)" }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+          >
+            <BarChart3 className="h-4 w-4 opacity-70" /> Usage Analytics
+          </button>
+        </>
+      )}
 
       <div className="my-1 border-t" style={{ borderColor: "var(--border-subtle)" }} />
 
@@ -325,6 +330,7 @@ export function Sidebar() {
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   const isClaude = interfaceMode === "claude";
+  const isAdmin = user?.role === "admin";
   const pinned = conversations.filter((c) => c.isPinned);
   const unpinned = conversations.filter((c) => !c.isPinned);
 
@@ -346,12 +352,14 @@ export function Sidebar() {
     navigate(`/c/${id}`);
   };
 
-  const navItems = [
-    { label: "Providers", path: "/providers", icon: Plug },
-    { label: "Models", path: "/models", icon: Cpu },
-    { label: "Custom API", path: "/providers/new", icon: Wrench },
-    { label: "Usage", path: "/usage", icon: BarChart3 },
-  ];
+  const navItems = isAdmin
+    ? [
+        { label: "Providers", path: "/providers", icon: Plug },
+        { label: "Models", path: "/models", icon: Cpu },
+        { label: "Custom API", path: "/providers/new", icon: Wrench },
+        { label: "Usage", path: "/usage", icon: BarChart3 },
+      ]
+    : [];
 
   // Collapsed desktop rail in ChatGPT mode (exact match to screenshots 5, 8, 10)
   const renderCollapsedRail = () => {
@@ -417,15 +425,17 @@ export function Sidebar() {
             <MessageSquare className="h-4 w-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate("/providers")}
-            className="flex h-9 w-9 items-center justify-center rounded-xl transition hover:opacity-80"
-            style={{ color: location.pathname.startsWith("/providers") ? "var(--text-primary)" : "var(--text-secondary)" }}
-            title="Providers"
-          >
-            <Plug className="h-4 w-4" />
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => navigate("/providers")}
+              className="flex h-9 w-9 items-center justify-center rounded-xl transition hover:opacity-80"
+              style={{ color: location.pathname.startsWith("/providers") ? "var(--text-primary)" : "var(--text-secondary)" }}
+              title="Providers"
+            >
+              <Plug className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <button
@@ -713,13 +723,13 @@ export function Sidebar() {
               <span className="truncate">{user?.name || "Account"}</span>
               {isClaude && (
                 <span className="text-[11px] font-normal" style={{ color: "var(--text-muted)" }}>
-                  · Omni
+                  · {isAdmin ? "Admin" : "Omni"}
                 </span>
               )}
             </div>
             {!isClaude && (
               <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>
-                Multi-provider
+                {isAdmin ? "Administrator" : "Omni 1.0"}
               </div>
             )}
           </div>

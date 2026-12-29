@@ -1,11 +1,15 @@
 import { Router } from "express";
 import { z } from "zod";
+import { PUBLIC_MODEL_NAME } from "@omnichat/shared";
 import { requireAuth } from "../middleware/auth.js";
 import {
   createConversation,
   deleteConversation,
   getConversationDetail,
   listConversations,
+  maskConversationDetailForPublic,
+  maskConversationForPublic,
+  maskMessageForPublic,
   searchMessagesInConversation,
   toggleConversationShare,
   updateConversation,
@@ -21,7 +25,11 @@ router.get("/", (req, res) => {
   const limit = req.query.limit ? Number(req.query.limit) : 100;
   const offset = req.query.offset ? Number(req.query.offset) : 0;
   const result = listConversations(req.user!.id, { search, archived, limit, offset });
-  res.json(result);
+  const isAdmin = req.user!.role === "admin";
+  res.json({
+    items: isAdmin ? result.items : result.items.map(maskConversationForPublic),
+    total: result.total,
+  });
 });
 
 router.post("/", (req, res, next) => {
@@ -33,8 +41,13 @@ router.post("/", (req, res, next) => {
       model: z.string().nullable().optional(),
     });
     const body = schema.parse(req.body ?? {});
-    const conversation = createConversation(req.user!.id, body);
-    res.status(201).json({ conversation });
+    const isAdmin = req.user!.role === "admin";
+    const conversation = createConversation(req.user!.id, {
+      ...body,
+      providerId: isAdmin ? body.providerId : null,
+      model: isAdmin ? body.model : null,
+    });
+    res.status(201).json({ conversation: isAdmin ? conversation : maskConversationForPublic(conversation) });
   } catch (err) {
     next(err);
   }
@@ -43,7 +56,8 @@ router.post("/", (req, res, next) => {
 router.get("/:id", (req, res, next) => {
   try {
     const conversation = getConversationDetail(req.user!.id, req.params.id);
-    res.json({ conversation });
+    const isAdmin = req.user!.role === "admin";
+    res.json({ conversation: isAdmin ? conversation : maskConversationDetailForPublic(conversation) });
   } catch (err) {
     next(err);
   }
@@ -53,7 +67,8 @@ router.get("/:id/search", (req, res, next) => {
   try {
     const q = typeof req.query.q === "string" ? req.query.q : "";
     const messages = searchMessagesInConversation(req.user!.id, req.params.id, q);
-    res.json({ messages });
+    const isAdmin = req.user!.role === "admin";
+    res.json({ messages: isAdmin ? messages : messages.map(maskMessageForPublic) });
   } catch (err) {
     next(err);
   }
@@ -70,8 +85,13 @@ router.patch("/:id", (req, res, next) => {
       lastModel: z.string().nullable().optional(),
     });
     const patch = schema.parse(req.body);
-    const conversation = updateConversation(req.user!.id, req.params.id, patch);
-    res.json({ conversation });
+    const isAdmin = req.user!.role === "admin";
+    const conversation = updateConversation(
+      req.user!.id,
+      req.params.id,
+      isAdmin ? patch : { title: patch.title, isPinned: patch.isPinned, isArchived: patch.isArchived, lastInterfaceMode: patch.lastInterfaceMode }
+    );
+    res.json({ conversation: isAdmin ? conversation : maskConversationForPublic(conversation) });
   } catch (err) {
     next(err);
   }
@@ -91,7 +111,8 @@ router.post("/:id/share", (req, res, next) => {
     const schema = z.object({ enabled: z.boolean() });
     const { enabled } = schema.parse(req.body);
     const conversation = toggleConversationShare(req.user!.id, req.params.id, enabled);
-    res.json({ conversation });
+    const isAdmin = req.user!.role === "admin";
+    res.json({ conversation: isAdmin ? conversation : maskConversationForPublic(conversation) });
   } catch (err) {
     next(err);
   }
@@ -102,7 +123,8 @@ router.patch("/messages/:messageId/feedback", (req, res, next) => {
     const schema = z.object({ feedback: z.enum(["up", "down"]).nullable() });
     const { feedback } = schema.parse(req.body);
     const message = updateMessageFeedback(req.user!.id, req.params.messageId, feedback);
-    res.json({ message });
+    const isAdmin = req.user!.role === "admin";
+    res.json({ message: isAdmin ? message : maskMessageForPublic(message) });
   } catch (err) {
     next(err);
   }
@@ -111,11 +133,13 @@ router.patch("/messages/:messageId/feedback", (req, res, next) => {
 router.get("/:id/export", (req, res, next) => {
   try {
     const format = req.query.format === "md" ? "md" : "json";
-    const conv = getConversationDetail(req.user!.id, req.params.id);
+    const isAdmin = req.user!.role === "admin";
+    const rawConv = getConversationDetail(req.user!.id, req.params.id);
+    const conv = isAdmin ? rawConv : maskConversationDetailForPublic(rawConv);
     if (format === "md") {
       const lines = [`# ${conv.title}`, "", `Exported from OmniChat AI on ${new Date().toISOString()}`, ""];
       for (const m of conv.messages) {
-        const who = m.role === "user" ? "User" : `Assistant (${m.providerName ?? "AI"} · ${m.model ?? ""})`;
+        const who = m.role === "user" ? "User" : isAdmin ? `Assistant (${m.providerName ?? "AI"} · ${m.model ?? ""})` : `Assistant (${PUBLIC_MODEL_NAME})`;
         lines.push(`## ${who}`, "", m.content, "");
       }
       res.setHeader("Content-Type", "text/markdown; charset=utf-8");

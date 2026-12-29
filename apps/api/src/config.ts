@@ -27,6 +27,7 @@ const envSchema = z.object({
   GOOGLE_CALLBACK_URL: z
     .string()
     .default("http://localhost:3001/api/auth/google/callback"),
+  ADMIN_EMAIL: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
@@ -86,6 +87,7 @@ export const config = {
   sessionTtlDays: 30,
   cookieSecure: raw.COOKIE_SECURE || raw.NODE_ENV === "production",
   allowLocalCustomEndpoints: raw.ALLOW_LOCAL_CUSTOM_ENDPOINTS ?? false,
+  adminEmail: raw.ADMIN_EMAIL?.trim().toLowerCase() || null,
   google: {
     clientId: raw.GOOGLE_CLIENT_ID?.trim() || null,
     clientSecret: raw.GOOGLE_CLIENT_SECRET?.trim() || null,

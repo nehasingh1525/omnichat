@@ -1,8 +1,10 @@
-import type {
-  ChatStreamEvent,
-  InterfaceMode,
-  Message,
-  MessageMetadata,
+import {
+  PUBLIC_MODEL_NAME,
+  type ChatStreamEvent,
+  type InterfaceMode,
+  type Message,
+  type MessageMetadata,
+  type UserRole,
 } from "@omnichat/shared";
 import { getDb, nowIso } from "../db/index.js";
 import { HttpError } from "../middleware/error.js";
@@ -19,12 +21,13 @@ import {
   linkAttachmentsToMessage,
   readAttachmentAsBase64,
 } from "./attachmentService.js";
-import { ensureUserSettings } from "./authService.js";
+import { ensureUserSettings, getPrimaryAdminId } from "./authService.js";
 import {
   createConversation,
   generateTitleFromPrompt,
   getConversationDetail,
   insertMessage,
+  maskMessageForPublic,
   updateConversation,
 } from "./conversationService.js";
 import {
@@ -98,6 +101,7 @@ export function buildContextWindow(
 
 export interface ChatRequestInput {
   userId: string;
+  userRole: UserRole;
   conversationId?: string | null;
   content: string;
   interfaceMode: InterfaceMode;
@@ -115,13 +119,13 @@ export interface ChatRequestInput {
 }
 
 function resolveProviderAndModel(
-  userId: string,
+  configOwnerId: string,
   interfaceMode: InterfaceMode,
   requestedProviderId?: string | null,
   requestedModel?: string | null
 ): { providerId: string; modelId: string } {
-  const settings = ensureUserSettings(userId);
-  const providers = listProviders(userId);
+  const settings = ensureUserSettings(configOwnerId);
+  const providers = listProviders(configOwnerId);
 
   let providerId = requestedProviderId || null;
   if (!providerId) {
@@ -153,7 +157,7 @@ function resolveProviderAndModel(
     }
   }
   if (!modelId) {
-    const models = listModels(userId, providerId).filter((m) => m.isEnabled);
+    const models = listModels(configOwnerId, providerId).filter((m) => m.isEnabled);
     const defModel = models.find((m) => m.isDefault) ?? models[0];
     if (!defModel) {
       throw new HttpError(400, "NO_MODEL", `No enabled models found for ${provider.name}. Add a model in Models.`);
@@ -166,17 +170,32 @@ function resolveProviderAndModel(
 
 export async function executeUnifiedChat(input: ChatRequestInput): Promise<void> {
   const db = getDb();
-  const settings = ensureUserSettings(input.userId);
+  const isAdmin = input.userRole === "admin";
+  const configOwnerId = isAdmin ? input.userId : getPrimaryAdminId();
+  if (!configOwnerId) {
+    input.emit({
+      type: "error",
+      code: "NOT_CONFIGURED",
+      message: "Omni 1.0 is currently unavailable. Please contact an administrator.",
+      retryable: false,
+      providerSlug: "omnichat",
+    });
+    return;
+  }
+
+  const settings = ensureUserSettings(configOwnerId);
+  const userSettings = isAdmin ? settings : ensureUserSettings(input.userId);
   const resolved = resolveProviderAndModel(
-    input.userId,
+    configOwnerId,
     input.interfaceMode,
-    input.providerId,
-    input.model
+    // Normal users can never override the admin-configured provider or model
+    isAdmin ? input.providerId : null,
+    isAdmin ? input.model : null
   );
 
-  let runtimeCfg = getProviderRuntimeConfig(input.userId, resolved.providerId);
+  let runtimeCfg = getProviderRuntimeConfig(configOwnerId, resolved.providerId);
   let activeModelId = resolved.modelId;
-  let modelSpec = getModelForProvider(input.userId, runtimeCfg.id, activeModelId);
+  let modelSpec = getModelForProvider(configOwnerId, runtimeCfg.id, activeModelId);
 
   // Create or load shared conversation
   let conversationId = input.conversationId ?? null;
@@ -225,9 +244,11 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
     input.emit({
       type: "error",
       code: "UNSUPPORTED_CAPABILITY",
-      message: `${modelSpec.displayName} (${runtimeCfg.name}) does not support image attachments. Switch to a vision-capable model (e.g., GPT-4o, Claude Sonnet 4, or Gemini 3.5 Flash-Lite).`,
+      message: isAdmin
+        ? `${modelSpec.displayName} (${runtimeCfg.name}) does not support image attachments. Switch to a vision-capable model (e.g., GPT-4o, Claude Sonnet 4, or Gemini 3.5 Flash-Lite).`
+        : "Image attachments are not supported on Omni 1.0 right now.",
       retryable: false,
-      providerSlug: runtimeCfg.slug,
+      providerSlug: isAdmin ? runtimeCfg.slug : "omnichat",
     });
     return;
   }
@@ -315,12 +336,12 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
   input.emit({
     type: "meta",
     conversationId,
-    userMessage,
+    userMessage: isAdmin ? userMessage : maskMessageForPublic(userMessage),
     assistantMessageId,
-    providerId: runtimeCfg.id,
-    providerSlug: runtimeCfg.slug,
-    providerName: runtimeCfg.name,
-    model: activeModelId,
+    providerId: isAdmin ? runtimeCfg.id : "",
+    providerSlug: isAdmin ? runtimeCfg.slug : "omnichat",
+    providerName: isAdmin ? runtimeCfg.name : "OmniChat",
+    model: isAdmin ? activeModelId : PUBLIC_MODEL_NAME,
   });
 
   const maxCtx = Math.min(settings.maxContextTokens, modelSpec?.contextWindow ?? settings.maxContextTokens);
@@ -340,7 +361,7 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
     targetModel: string
   ) => {
     const adapter = createProviderAdapter(targetCfg);
-    const useStream = settings.streamResponses && targetCfg.supportsStreaming && (modelSpec?.capabilities.streaming ?? true);
+    const useStream = userSettings.streamResponses && targetCfg.supportsStreaming && (modelSpec?.capabilities.streaming ?? true);
     const req = {
       model: targetModel,
       messages: contextMessages,
@@ -391,8 +412,8 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
         throw normalized;
       }
 
-      const fallbackCfg = getProviderRuntimeConfig(input.userId, settings.fallbackProviderId!);
-      const fallbackModels = listModels(input.userId, fallbackCfg.id).filter((m) => m.isEnabled);
+      const fallbackCfg = getProviderRuntimeConfig(configOwnerId, settings.fallbackProviderId!);
+      const fallbackModels = listModels(configOwnerId, fallbackCfg.id).filter((m) => m.isEnabled);
       const fallbackModelId =
         settings.fallbackModelId || fallbackModels.find((m) => m.isDefault)?.modelId || fallbackModels[0]?.modelId;
 
@@ -400,14 +421,16 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
         throw normalized;
       }
 
-      input.emit({
-        type: "fallback",
-        fromProvider: runtimeCfg.name,
-        fromModel: activeModelId,
-        toProvider: fallbackCfg.name,
-        toModel: fallbackModelId,
-        reason: normalized.message,
-      });
+      if (isAdmin) {
+        input.emit({
+          type: "fallback",
+          fromProvider: runtimeCfg.name,
+          fromModel: activeModelId,
+          toProvider: fallbackCfg.name,
+          toModel: fallbackModelId,
+          reason: normalized.message,
+        });
+      }
 
       fallbackMetadata = {
         fallbackUsed: true,
@@ -418,7 +441,7 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
 
       runtimeCfg = fallbackCfg;
       activeModelId = fallbackModelId;
-      modelSpec = getModelForProvider(input.userId, runtimeCfg.id, activeModelId);
+      modelSpec = getModelForProvider(configOwnerId, runtimeCfg.id, activeModelId);
       response = await runAdapter(runtimeCfg, activeModelId);
     }
 
@@ -475,7 +498,7 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
       runtimeCfg.id
     );
 
-    input.emit({ type: "done", message: saved });
+    input.emit({ type: "done", message: isAdmin ? saved : maskMessageForPublic(saved) });
   } catch (err) {
     const latencyMs = Date.now() - startedAt;
     const normalized =
@@ -515,7 +538,7 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
         errorCode: "ABORTED",
         latencyMs,
       });
-      input.emit({ type: "done", message: saved });
+      input.emit({ type: "done", message: isAdmin ? saved : maskMessageForPublic(saved) });
       return;
     }
 
@@ -548,10 +571,12 @@ export async function executeUnifiedChat(input: ChatRequestInput): Promise<void>
 
     input.emit({
       type: "error",
-      code: normalized.code,
-      message: normalized.message,
+      code: isAdmin ? normalized.code : "PROVIDER_ERROR",
+      message: isAdmin
+        ? normalized.message
+        : "Omni 1.0 could not complete your request right now. Please try again shortly.",
       retryable: normalized.retryable,
-      providerSlug: runtimeCfg.slug,
+      providerSlug: isAdmin ? runtimeCfg.slug : "omnichat",
       assistantMessageId,
     });
   } finally {

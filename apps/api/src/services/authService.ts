@@ -1,4 +1,4 @@
-import type { User, UserSettings } from "@omnichat/shared";
+import type { User, UserRole, UserSettings } from "@omnichat/shared";
 import { config } from "../config.js";
 import { getDb, nowIso } from "../db/index.js";
 import { HttpError } from "../middleware/error.js";
@@ -15,6 +15,7 @@ interface UserRow {
   id: string;
   email: string;
   name: string;
+  role: UserRole;
   password_hash: string | null;
   avatar_url: string | null;
   auth_provider: "local" | "google";
@@ -28,10 +29,34 @@ function mapUser(row: UserRow): User {
     id: row.id,
     email: row.email,
     name: row.name,
+    role: row.role === "admin" ? "admin" : "user",
     avatarUrl: row.avatar_url,
     authProvider: row.auth_provider,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+export function getPrimaryAdminId(): string | null {
+  const row = getDb()
+    .prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 1")
+    .get() as { id: string } | undefined;
+  return row?.id ?? null;
+}
+
+export function sanitizeSettingsForUser(settings: UserSettings, role: UserRole): UserSettings {
+  if (role === "admin") return settings;
+  return {
+    ...settings,
+    chatgptDefaultProviderId: null,
+    chatgptDefaultModelId: null,
+    claudeDefaultProviderId: null,
+    claudeDefaultModelId: null,
+    systemPrompt: "",
+    maxContextTokens: 0,
+    enableFallback: false,
+    fallbackProviderId: null,
+    fallbackModelId: null,
   };
 }
 
@@ -178,13 +203,18 @@ export function registerUser(input: { email: string; name: string; password: str
   const id = generateId();
   const now = nowIso();
   const passwordHash = hashPassword(input.password);
+  const totalUsers = (db.prepare("SELECT COUNT(*) AS cnt FROM users").get() as { cnt: number }).cnt;
+  const role: UserRole =
+    totalUsers === 0 || (config.adminEmail && email === config.adminEmail) ? "admin" : "user";
 
   db.prepare(
-    `INSERT INTO users (id, email, name, password_hash, auth_provider, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'local', ?, ?)`
-  ).run(id, email, input.name.trim(), passwordHash, now, now);
+    `INSERT INTO users (id, email, name, role, password_hash, auth_provider, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'local', ?, ?)`
+  ).run(id, email, input.name.trim(), role, passwordHash, now, now);
 
-  seedDefaultProvidersForUser(id);
+  if (role === "admin") {
+    seedDefaultProvidersForUser(id);
+  }
   ensureUserSettings(id);
 
   const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as unknown as UserRow;
@@ -226,12 +256,17 @@ export function findOrCreateGoogleUser(profile: {
   }
 
   const id = generateId();
+  const totalUsers = (db.prepare("SELECT COUNT(*) AS cnt FROM users").get() as { cnt: number }).cnt;
+  const role: UserRole =
+    totalUsers === 0 || (config.adminEmail && email === config.adminEmail) ? "admin" : "user";
   db.prepare(
-    `INSERT INTO users (id, email, name, avatar_url, auth_provider, google_sub, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'google', ?, ?, ?)`
-  ).run(id, email, profile.name.trim() || email.split("@")[0], profile.avatarUrl ?? null, profile.sub, now, now);
+    `INSERT INTO users (id, email, name, role, avatar_url, auth_provider, google_sub, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'google', ?, ?, ?)`
+  ).run(id, email, profile.name.trim() || email.split("@")[0], role, profile.avatarUrl ?? null, profile.sub, now, now);
 
-  seedDefaultProvidersForUser(id);
+  if (role === "admin") {
+    seedDefaultProvidersForUser(id);
+  }
   ensureUserSettings(id);
 
   const created = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as unknown as UserRow;

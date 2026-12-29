@@ -7,7 +7,8 @@ import { api } from "../lib/api";
 import { useAppStore } from "../store/useAppStore";
 
 export function SettingsPage() {
-  const { settings, providers, models, setSettings, addToast } = useAppStore();
+  const { user, settings, providers, models, setSettings, addToast } = useAppStore();
+  const isAdmin = user?.role === "admin";
 
   const [interfaceMode, setInterfaceMode] = useState<InterfaceMode>(settings?.interfaceMode ?? "chatgpt");
   const [theme, setTheme] = useState<ThemeMode>(settings?.theme ?? "dark");
@@ -45,21 +46,29 @@ export function SettingsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await api.updateSettings({
-        interfaceMode,
-        theme,
-        chatgptDefaultProviderId: chatgptProviderId || null,
-        chatgptDefaultModelId: chatgptModelId || null,
-        claudeDefaultProviderId: claudeProviderId || null,
-        claudeDefaultModelId: claudeModelId || null,
-        systemPrompt,
-        maxContextTokens,
-        enableFallback,
-        fallbackProviderId: fallbackProviderId || null,
-        fallbackModelId: fallbackModelId || null,
-        streamResponses,
-        sendOnEnter,
-      });
+      const payload = isAdmin
+        ? {
+            interfaceMode,
+            theme,
+            chatgptDefaultProviderId: chatgptProviderId || null,
+            chatgptDefaultModelId: chatgptModelId || null,
+            claudeDefaultProviderId: claudeProviderId || null,
+            claudeDefaultModelId: claudeModelId || null,
+            systemPrompt,
+            maxContextTokens,
+            enableFallback,
+            fallbackProviderId: fallbackProviderId || null,
+            fallbackModelId: fallbackModelId || null,
+            streamResponses,
+            sendOnEnter,
+          }
+        : {
+            interfaceMode,
+            theme,
+            streamResponses,
+            sendOnEnter,
+          };
+      const res = await api.updateSettings(payload);
       setSettings(res.settings);
       addToast("Settings saved", "success");
     } catch (err) {
@@ -129,138 +138,142 @@ export function SettingsPage() {
               </div>
             </div>
 
-            <div className="space-y-4 rounded-2xl border p-5" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-default)" }}>
-              <h2 className="text-sm font-semibold">Mode-Specific Provider Associations</h2>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Interface modes are decoupled from AI APIs. Optionally assign a preferred default provider and model when switching between ChatGPT and Claude modes.
-              </p>
+            {isAdmin && (
+              <>
+                <div className="space-y-4 rounded-2xl border p-5" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-default)" }}>
+                  <h2 className="text-sm font-semibold">Mode-Specific Provider Associations</h2>
+                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                    Interface modes are decoupled from AI APIs. Optionally assign a preferred default provider and model when switching between ChatGPT and Claude modes.
+                  </p>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>ChatGPT Mode Default Provider</label>
-                  <select
-                    value={chatgptProviderId}
-                    onChange={(e) => {
-                      setChatgptProviderId(e.target.value);
-                      setChatgptModelId("");
-                    }}
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
-                    style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                  >
-                    <option value="">Use global default</option>
-                    {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>ChatGPT Mode Default Model</label>
-                  <select
-                    value={chatgptModelId}
-                    onChange={(e) => setChatgptModelId(e.target.value)}
-                    disabled={!chatgptProviderId}
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none disabled:opacity-50"
-                    style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                  >
-                    <option value="">Provider default</option>
-                    {modelsFor(chatgptProviderId).map((m) => <option key={m.id} value={m.modelId}>{m.displayName}</option>)}
-                  </select>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>ChatGPT Mode Default Provider</label>
+                      <select
+                        value={chatgptProviderId}
+                        onChange={(e) => {
+                          setChatgptProviderId(e.target.value);
+                          setChatgptModelId("");
+                        }}
+                        className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
+                        style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                      >
+                        <option value="">Use global default</option>
+                        {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>ChatGPT Mode Default Model</label>
+                      <select
+                        value={chatgptModelId}
+                        onChange={(e) => setChatgptModelId(e.target.value)}
+                        disabled={!chatgptProviderId}
+                        className="w-full rounded-xl border px-3 py-2 text-sm outline-none disabled:opacity-50"
+                        style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                      >
+                        <option value="">Provider default</option>
+                        {modelsFor(chatgptProviderId).map((m) => <option key={m.id} value={m.modelId}>{m.displayName}</option>)}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Claude Mode Default Provider</label>
+                      <select
+                        value={claudeProviderId}
+                        onChange={(e) => {
+                          setClaudeProviderId(e.target.value);
+                          setClaudeModelId("");
+                        }}
+                        className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
+                        style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                      >
+                        <option value="">Use global default</option>
+                        {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Claude Mode Default Model</label>
+                      <select
+                        value={claudeModelId}
+                        onChange={(e) => setClaudeModelId(e.target.value)}
+                        disabled={!claudeProviderId}
+                        className="w-full rounded-xl border px-3 py-2 text-sm outline-none disabled:opacity-50"
+                        style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                      >
+                        <option value="">Provider default</option>
+                        {modelsFor(claudeProviderId).map((m) => <option key={m.id} value={m.modelId}>{m.displayName}</option>)}
+                      </select>
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Claude Mode Default Provider</label>
-                  <select
-                    value={claudeProviderId}
-                    onChange={(e) => {
-                      setClaudeProviderId(e.target.value);
-                      setClaudeModelId("");
-                    }}
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
-                    style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                  >
-                    <option value="">Use global default</option>
-                    {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
+                <div className="space-y-4 rounded-2xl border p-5" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-default)" }}>
+                  <h2 className="text-sm font-semibold">Context Management & System Prompt</h2>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Global System Prompt (optional)</label>
+                    <textarea
+                      rows={3}
+                      value={systemPrompt}
+                      onChange={(e) => setSystemPrompt(e.target.value)}
+                      placeholder="Optional instructions prepended to conversations across all providers..."
+                      className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
+                      style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Max Context Token Budget</label>
+                    <input
+                      type="number"
+                      min={1024}
+                      max={1000000}
+                      value={maxContextTokens}
+                      onChange={(e) => setMaxContextTokens(Number(e.target.value))}
+                      className="w-48 rounded-xl border px-3 py-2 text-sm outline-none"
+                      style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Claude Mode Default Model</label>
-                  <select
-                    value={claudeModelId}
-                    onChange={(e) => setClaudeModelId(e.target.value)}
-                    disabled={!claudeProviderId}
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none disabled:opacity-50"
-                    style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                  >
-                    <option value="">Provider default</option>
-                    {modelsFor(claudeProviderId).map((m) => <option key={m.id} value={m.modelId}>{m.displayName}</option>)}
-                  </select>
-                </div>
-              </div>
-            </div>
 
-            <div className="space-y-4 rounded-2xl border p-5" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-default)" }}>
-              <h2 className="text-sm font-semibold">Context Management & System Prompt</h2>
-              <div>
-                <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Global System Prompt (optional)</label>
-                <textarea
-                  rows={3}
-                  value={systemPrompt}
-                  onChange={(e) => setSystemPrompt(e.target.value)}
-                  placeholder="Optional instructions prepended to conversations across all providers..."
-                  className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
-                  style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Max Context Token Budget</label>
-                <input
-                  type="number"
-                  min={1024}
-                  max={1000000}
-                  value={maxContextTokens}
-                  onChange={(e) => setMaxContextTokens(Number(e.target.value))}
-                  className="w-48 rounded-xl border px-3 py-2 text-sm outline-none"
-                  style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-4 rounded-2xl border p-5" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-default)" }}>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Transparent Fallback Provider</h2>
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs">
-                  <input type="checkbox" checked={enableFallback} onChange={(e) => setEnableFallback(e.target.checked)} />
-                  Enable fallback
-                </label>
-              </div>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                If the selected provider fails before streaming starts, OmniChat can retry using this backup provider and display an explicit banner in the message. Fallback is never silent.
-              </p>
-              {enableFallback && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <select
-                    value={fallbackProviderId}
-                    onChange={(e) => {
-                      setFallbackProviderId(e.target.value);
-                      setFallbackModelId("");
-                    }}
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
-                    style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                  >
-                    <option value="">Select backup provider</option>
-                    {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                  <select
-                    value={fallbackModelId}
-                    onChange={(e) => setFallbackModelId(e.target.value)}
-                    disabled={!fallbackProviderId}
-                    className="w-full rounded-xl border px-3 py-2 text-sm outline-none disabled:opacity-50"
-                    style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
-                  >
-                    <option value="">Provider default</option>
-                    {modelsFor(fallbackProviderId).map((m) => <option key={m.id} value={m.modelId}>{m.displayName}</option>)}
-                  </select>
+                <div className="space-y-4 rounded-2xl border p-5" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-default)" }}>
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold">Transparent Fallback Provider</h2>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs">
+                      <input type="checkbox" checked={enableFallback} onChange={(e) => setEnableFallback(e.target.checked)} />
+                      Enable fallback
+                    </label>
+                  </div>
+                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                    If the selected provider fails before streaming starts, OmniChat can retry using this backup provider and display an explicit banner in the message. Fallback is never silent.
+                  </p>
+                  {enableFallback && (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <select
+                        value={fallbackProviderId}
+                        onChange={(e) => {
+                          setFallbackProviderId(e.target.value);
+                          setFallbackModelId("");
+                        }}
+                        className="w-full rounded-xl border px-3 py-2 text-sm outline-none"
+                        style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                      >
+                        <option value="">Select backup provider</option>
+                        {providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                      <select
+                        value={fallbackModelId}
+                        onChange={(e) => setFallbackModelId(e.target.value)}
+                        disabled={!fallbackProviderId}
+                        className="w-full rounded-xl border px-3 py-2 text-sm outline-none disabled:opacity-50"
+                        style={{ background: "var(--bg-pill)", borderColor: "var(--border-default)", color: "var(--text-primary)" }}
+                      >
+                        <option value="">Provider default</option>
+                        {modelsFor(fallbackProviderId).map((m) => <option key={m.id} value={m.modelId}>{m.displayName}</option>)}
+                      </select>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
 
             <div className="flex justify-end">
               <button

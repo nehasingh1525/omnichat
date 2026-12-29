@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import type { User } from "@omnichat/shared";
+import type { User, UserRole } from "@omnichat/shared";
 import { config } from "../config.js";
 import { getDb, nowIso } from "../db/index.js";
 import { hashToken } from "../security/crypto.js";
@@ -19,6 +19,7 @@ interface SessionUserRow {
   id: string;
   email: string;
   name: string;
+  role: UserRole;
   avatar_url: string | null;
   auth_provider: "local" | "google";
   created_at: string;
@@ -49,7 +50,7 @@ export function attachOptionalUser(req: Request, _res: Response, next: NextFunct
   const row = db
     .prepare(
       `SELECT s.id AS session_id, s.expires_at,
-              u.id, u.email, u.name, u.avatar_url, u.auth_provider, u.created_at, u.updated_at
+              u.id, u.email, u.name, u.role, u.avatar_url, u.auth_provider, u.created_at, u.updated_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ?`
@@ -62,6 +63,7 @@ export function attachOptionalUser(req: Request, _res: Response, next: NextFunct
       id: row.id,
       email: row.email,
       name: row.name,
+      role: row.role === "admin" ? "admin" : "user",
       avatarUrl: row.avatar_url,
       authProvider: row.auth_provider,
       createdAt: row.created_at,
@@ -78,6 +80,21 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
         error: {
           code: "UNAUTHORIZED",
           message: "Authentication required. Please sign in to continue.",
+        },
+      });
+      return;
+    }
+    next();
+  });
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  requireAuth(req, res, () => {
+    if (req.user?.role !== "admin") {
+      res.status(403).json({
+        error: {
+          code: "FORBIDDEN",
+          message: "Administrator access required for this resource.",
         },
       });
       return;

@@ -61,7 +61,7 @@ export function recordUsage(entry: {
     );
 }
 
-export function getUsageSummary(userId: string, days = 30): UsageSummary {
+export function getUsageSummary(days = 30): UsageSummary {
   const db = getDb();
   const clampedDays = Math.min(Math.max(days, 1), 365);
   const sinceIso = new Date(Date.now() - clampedDays * 24 * 60 * 60 * 1000).toISOString();
@@ -77,9 +77,9 @@ export function getUsageSummary(userId: string, days = 30): UsageSummary {
         COALESCE(SUM(total_tokens), 0) AS total_tokens,
         COALESCE(SUM(estimated_cost_usd), 0) AS estimated_cost_usd
        FROM usage_records
-       WHERE user_id = ? AND created_at >= ?`
+       WHERE created_at >= ?`
     )
-    .get(userId, sinceIso) as Record<string, number>;
+    .get(sinceIso) as Record<string, number>;
 
   const totalRequests = Number(totals.total_requests ?? 0);
   const successfulRequests = Number(totals.successful_requests ?? 0);
@@ -99,11 +99,11 @@ export function getUsageSummary(userId: string, days = 30): UsageSummary {
         COALESCE(SUM(output_tokens), 0) AS output_tokens,
         COALESCE(SUM(estimated_cost_usd), 0) AS estimated_cost_usd
        FROM usage_records
-       WHERE user_id = ? AND created_at >= ?
+       WHERE created_at >= ?
        GROUP BY provider_slug, provider_name
        ORDER BY requests DESC`
     )
-    .all(userId, sinceIso) as Array<Record<string, unknown>>;
+    .all(sinceIso) as Array<Record<string, unknown>>;
 
   const byModelRows = db
     .prepare(
@@ -114,12 +114,12 @@ export function getUsageSummary(userId: string, days = 30): UsageSummary {
         COALESCE(SUM(output_tokens), 0) AS output_tokens,
         COALESCE(SUM(estimated_cost_usd), 0) AS estimated_cost_usd
        FROM usage_records
-       WHERE user_id = ? AND created_at >= ?
+       WHERE created_at >= ?
        GROUP BY provider_name, model
        ORDER BY requests DESC
        LIMIT 30`
     )
-    .all(userId, sinceIso) as Array<Record<string, unknown>>;
+    .all(sinceIso) as Array<Record<string, unknown>>;
 
   const dailyRows = db
     .prepare(
@@ -131,11 +131,11 @@ export function getUsageSummary(userId: string, days = 30): UsageSummary {
         COALESCE(SUM(output_tokens), 0) AS output_tokens,
         COALESCE(SUM(estimated_cost_usd), 0) AS estimated_cost_usd
        FROM usage_records
-       WHERE user_id = ? AND created_at >= ?
+       WHERE created_at >= ?
        GROUP BY substr(created_at, 1, 10)
        ORDER BY date ASC`
     )
-    .all(userId, sinceIso) as Array<Record<string, unknown>>;
+    .all(sinceIso) as Array<Record<string, unknown>>;
 
   return {
     totalRequests,

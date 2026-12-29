@@ -15,7 +15,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import type { Message } from "@omnichat/shared";
+import { PUBLIC_MODEL_NAME, type Message } from "@omnichat/shared";
 import { formatNumber, formatUsd } from "../lib/format";
 import { useAppStore } from "../store/useAppStore";
 import { MarkdownRenderer } from "./MarkdownRenderer";
@@ -29,7 +29,8 @@ function MessageActions({
   isClaude: boolean;
   isLastAssistant: boolean;
 }) {
-  const { updateMessageFeedback, sendMessage, streaming, addToast } = useAppStore();
+  const { user, updateMessageFeedback, sendMessage, streaming, addToast } = useAppStore();
+  const isAdmin = user?.role === "admin";
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [metaOpen, setMetaOpen] = useState(false);
@@ -147,34 +148,49 @@ function MessageActions({
             <div className="font-medium" style={{ color: "var(--text-primary)" }}>
               Response Metadata
             </div>
-            <div>Provider: {msg.providerName || "Unknown"}</div>
-            <div className="font-mono-code break-all">Model: {msg.model || "Unknown"}</div>
-            {msg.metadata?.latencyMs !== undefined && <div>Latency: {msg.metadata.latencyMs} ms</div>}
-            {msg.usage && (
+            {isAdmin ? (
               <>
-                <div>
-                  Input tokens: {msg.usage.inputTokens !== null ? formatNumber(msg.usage.inputTokens) : "N/A"}
-                </div>
-                <div>
-                  Output tokens: {msg.usage.outputTokens !== null ? formatNumber(msg.usage.outputTokens) : "N/A"}
-                </div>
-                {msg.usage.estimatedCostUsd !== null && (
-                  <div>Est. cost: {formatUsd(msg.usage.estimatedCostUsd)}</div>
+                <div>Provider: {msg.providerName || "Unknown"}</div>
+                <div className="font-mono-code break-all">Model: {msg.model || "Unknown"}</div>
+                {msg.metadata?.latencyMs !== undefined && <div>Latency: {msg.metadata.latencyMs} ms</div>}
+                {msg.usage && (
+                  <>
+                    <div>
+                      Input tokens: {msg.usage.inputTokens !== null ? formatNumber(msg.usage.inputTokens) : "N/A"}
+                    </div>
+                    <div>
+                      Output tokens: {msg.usage.outputTokens !== null ? formatNumber(msg.usage.outputTokens) : "N/A"}
+                    </div>
+                    {msg.usage.estimatedCostUsd !== null && (
+                      <div>Est. cost: {formatUsd(msg.usage.estimatedCostUsd)}</div>
+                    )}
+                  </>
                 )}
               </>
+            ) : (
+              <div>Model: {PUBLIC_MODEL_NAME}</div>
             )}
           </div>
         )}
       </div>
 
-      {/* Subtle independent provider & model attribution badge */}
-      {(msg.providerName || msg.model) && (
+      {/* Subtle provider & model badge (normal users only see "Omni 1.0") */}
+      {isAdmin ? (
+        (msg.providerName || msg.model) && (
+          <span
+            className="ml-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+            style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
+          >
+            {msg.providerName}
+            {msg.model ? ` · ${msg.model}` : ""}
+          </span>
+        )
+      ) : (
         <span
           className="ml-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium"
           style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
         >
-          {msg.providerName}
-          {msg.model ? ` · ${msg.model}` : ""}
+          {PUBLIC_MODEL_NAME}
         </span>
       )}
     </div>
@@ -184,6 +200,7 @@ function MessageActions({
 export function MessageList() {
   const navigate = useNavigate();
   const {
+    user,
     interfaceMode,
     messages,
     streaming,
@@ -195,6 +212,7 @@ export function MessageList() {
   } = useAppStore();
 
   const isClaude = interfaceMode === "claude";
+  const isAdmin = user?.role === "admin";
   const endRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
@@ -309,7 +327,7 @@ export function MessageList() {
         // Assistant message: clean prose directly on canvas (matching both screenshots 10 & 11!)
         return (
           <div key={msg.id} className="w-full" data-testid="assistant-message">
-            {msg.metadata?.fallbackUsed && (
+            {isAdmin && msg.metadata?.fallbackUsed && (
               <div className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-400">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                 <span>
@@ -331,7 +349,7 @@ export function MessageList() {
       {/* Live Streaming Response */}
       {streaming.isStreaming && (
         <div className="w-full" data-testid="streaming-message">
-          {streaming.fallbackNotice && (
+          {isAdmin && streaming.fallbackNotice && (
             <div className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-400">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               <span>
@@ -348,8 +366,9 @@ export function MessageList() {
                 style={{ background: "var(--accent)" }}
               />
               <span>
-                Thinking{streaming.providerName ? ` with ${streaming.providerName}` : ""}
-                {streaming.model ? ` (${streaming.model})` : ""}...
+                {isAdmin
+                  ? `Thinking${streaming.providerName ? ` with ${streaming.providerName}` : ""}${streaming.model ? ` (${streaming.model})` : ""}...`
+                  : `Thinking with ${PUBLIC_MODEL_NAME}...`}
               </span>
             </div>
           )}
@@ -367,19 +386,23 @@ export function MessageList() {
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-red-300">
-                {chatError.code === "NOT_CONFIGURED" || chatError.code === "AUTH_ERROR"
+                {isAdmin && (chatError.code === "NOT_CONFIGURED" || chatError.code === "AUTH_ERROR")
                   ? "Provider configuration required"
-                  : `Request failed (${chatError.code})`}
+                  : isAdmin
+                  ? `Request failed (${chatError.code})`
+                  : "Something went wrong"}
               </div>
               <p className="mt-1 text-xs leading-relaxed text-red-200/90">{chatError.message}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate("/providers")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25"
-                >
-                  <Settings className="h-3.5 w-3.5" /> Configure provider
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/providers")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/15 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/25"
+                  >
+                    <Settings className="h-3.5 w-3.5" /> Configure provider
+                  </button>
+                )}
                 {lastFailedPrompt && (
                   <button
                     type="button"

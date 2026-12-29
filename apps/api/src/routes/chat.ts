@@ -62,6 +62,7 @@ router.post("/stream", chatLimiter, async (req, res, next) => {
   try {
     await executeUnifiedChat({
       userId: req.user!.id,
+      userRole: req.user!.role,
       ...body,
       clientSignal: clientAbort.signal,
       emit,

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAdmin } from "../middleware/auth.js";
 import {
   createProvider,
   deleteProvider,
@@ -13,7 +13,7 @@ import {
 } from "../services/providerService.js";
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAdmin);
 
 const mappingSchema = z
   .object({

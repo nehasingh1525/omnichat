@@ -1,13 +1,15 @@
 import { create } from "zustand";
-import type {
-  AIModel,
-  AIProvider,
-  Conversation,
-  InterfaceMode,
-  Message,
-  ThemeMode,
-  User,
-  UserSettings,
+import {
+  PUBLIC_MODEL_ID,
+  PUBLIC_MODEL_NAME,
+  type AIModel,
+  type AIProvider,
+  type Conversation,
+  type InterfaceMode,
+  type Message,
+  type ThemeMode,
+  type User,
+  type UserSettings,
 } from "@omnichat/shared";
 import { api } from "../lib/api";
 
@@ -325,6 +327,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   setComposerMode: (mode) => set({ composerMode: mode }),
 
   loadProvidersAndModels: async () => {
+    const user = get().user;
+    if (!user || user.role !== "admin") {
+      set({
+        providers: [],
+        models: [],
+        selectedProviderId: null,
+        selectedModelId: PUBLIC_MODEL_ID,
+      });
+      return;
+    }
+
     const { providers, models } = await api.listProviders();
     const current = get();
     let nextProviderId = current.selectedProviderId;
@@ -446,14 +459,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
 
+    const isAdmin = state.user?.role === "admin";
     try {
       await api.streamChat(
         {
           conversationId: state.activeConversationId,
           content,
           interfaceMode: state.interfaceMode,
-          providerId: state.selectedProviderId,
-          model: state.selectedModelId,
+          providerId: isAdmin ? state.selectedProviderId : null,
+          model: isAdmin ? state.selectedModelId : PUBLIC_MODEL_ID,
           attachmentIds,
           thinkingMode: state.thinkingMode,
           idempotencyKey: crypto.randomUUID(),
@@ -485,9 +499,9 @@ export const useAppStore = create<AppState>((set, get) => ({
                   isStreaming: true,
                   conversationId: event.conversationId,
                   assistantMessageId: event.assistantMessageId,
-                  providerName: event.providerName,
-                  providerSlug: event.providerSlug,
-                  model: event.model,
+                  providerName: isAdmin ? event.providerName : "OmniChat",
+                  providerSlug: isAdmin ? event.providerSlug : "omnichat",
+                  model: isAdmin ? event.model : PUBLIC_MODEL_NAME,
                 },
               };
             });

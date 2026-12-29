@@ -7,6 +7,7 @@ import {
   X,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
+import { PUBLIC_MODEL_NAME } from "@omnichat/shared";
 import { ChatComposer } from "../components/ChatComposer";
 import { WarmStarburst } from "../components/BrandIcons";
 import { MessageList } from "../components/MessageList";
@@ -43,6 +44,7 @@ export function ChatWorkspace() {
   const [pillDismissed, setPillDismissed] = useState(false);
 
   const isClaude = interfaceMode === "claude";
+  const isAdmin = user?.role === "admin";
   const isEmpty = messages.length === 0 && !streaming.isStreaming && !activeConversationId;
   const activeConv = conversations.find((c) => c.id === activeConversationId);
   const activeProvider = providers.find((p) => p.id === selectedProviderId);
@@ -155,20 +157,26 @@ export function ChatWorkspace() {
               className="hidden lg:inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs"
               style={{ background: "var(--bg-pill)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
             >
-              <span>
-                {activeProvider?.hasApiKey
-                  ? `${activeProvider.name} · ${activeModel?.displayName ?? selectedModelId ?? ""}`
-                  : "Provider key needed"}
-              </span>
-              <span style={{ color: "var(--text-muted)" }}>·</span>
-              <button
-                type="button"
-                onClick={() => navigate("/providers")}
-                className="underline underline-offset-2 hover:opacity-80"
-                style={{ color: "#60a5fa" }}
-              >
-                {activeProvider?.hasApiKey ? "Manage" : "Configure"}
-              </button>
+              {isAdmin ? (
+                <>
+                  <span>
+                    {activeProvider?.hasApiKey
+                      ? `${activeProvider.name} · ${activeModel?.displayName ?? selectedModelId ?? ""}`
+                      : "Provider key needed"}
+                  </span>
+                  <span style={{ color: "var(--text-muted)" }}>·</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/providers")}
+                    className="underline underline-offset-2 hover:opacity-80"
+                    style={{ color: "#60a5fa" }}
+                  >
+                    {activeProvider?.hasApiKey ? "Manage" : "Configure"}
+                  </button>
+                </>
+              ) : (
+                <span>{PUBLIC_MODEL_NAME}</span>
+              )}
               {!isEmpty && (
                 <button
                   type="button"
@@ -272,8 +280,8 @@ export function ChatWorkspace() {
               </>
             )}
 
-            {/* Quick action banner if currently selected provider needs an API key */}
-            {activeProvider && !activeProvider.hasApiKey && activeProvider.authType !== "none" && (
+            {/* Quick action banner if currently selected provider needs an API key (Admin only) */}
+            {isAdmin && activeProvider && !activeProvider.hasApiKey && activeProvider.authType !== "none" && (
               <div
                 className="mt-6 flex flex-wrap items-center justify-center gap-2 rounded-full border px-4 py-1.5 text-xs"
                 style={{ background: "var(--bg-pill)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}

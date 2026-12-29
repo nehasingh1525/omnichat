@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Eye, Settings, Sparkles, AlertCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { PUBLIC_MODEL_ID, PUBLIC_MODEL_NAME } from "@omnichat/shared";
 import { useAppStore } from "../store/useAppStore";
 
 export function ProviderModelPicker({
@@ -13,7 +14,8 @@ export function ProviderModelPicker({
   minimal?: boolean;
 }) {
   const navigate = useNavigate();
-  const { providers, models, selectedProviderId, selectedModelId, setSelectedProviderAndModel } = useAppStore();
+  const { user, providers, models, selectedProviderId, selectedModelId, setSelectedProviderAndModel } = useAppStore();
+  const isAdmin = user?.role === "admin";
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -24,6 +26,65 @@ export function ProviderModelPicker({
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
+
+  // Normal users only ever see and select "Omni 1.0" across both ChatGPT and Claude interfaces
+  if (!isAdmin) {
+    return (
+      <div ref={ref} className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition hover:opacity-90 ${
+            minimal ? "" : "border"
+          }`}
+          style={{
+            color: "var(--text-primary)",
+            borderColor: minimal ? "transparent" : "var(--border-subtle)",
+            background: minimal ? "transparent" : "var(--bg-pill)",
+          }}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          data-testid="model-picker-button"
+        >
+          <span className="font-medium whitespace-nowrap">{PUBLIC_MODEL_NAME}</span>
+          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+        </button>
+
+        {open && (
+          <div
+            className={`absolute z-50 w-60 overflow-hidden rounded-2xl border shadow-2xl ${
+              direction === "up" ? "bottom-full mb-2" : "top-full mt-2"
+            } ${align === "right" ? "right-0" : "left-0"}`}
+            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-default)" }}
+            role="listbox"
+          >
+            <div className="p-1.5">
+              <div
+                className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: "var(--text-muted)" }}
+              >
+                OmniChat
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left"
+                style={{ background: "var(--bg-active)", color: "var(--text-primary)" }}
+              >
+                <div className="min-w-0 pr-2">
+                  <div className="text-sm font-medium">{PUBLIC_MODEL_NAME}</div>
+                  <div className="text-[11px] font-mono-code" style={{ color: "var(--text-muted)" }}>
+                    {PUBLIC_MODEL_ID}
+                  </div>
+                </div>
+                <Check className="h-4 w-4 shrink-0" style={{ color: "var(--accent)" }} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const enabledProviders = providers.filter((p) => p.isEnabled);
   const activeProvider = providers.find((p) => p.id === selectedProviderId);
