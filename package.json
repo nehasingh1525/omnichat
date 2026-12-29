@@ -1,0 +1,25 @@
+{
+  "name": "omnichat-ai",
+  "private": true,
+  "version": "1.0.0",
+  "description": "OmniChat AI — Multi-Provider AI Chat Platform with ChatGPT- and Claude-inspired dual interfaces and shared conversation engine",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:api": "pnpm --filter @omnichat/api dev",
+    "dev:web": "pnpm --filter @omnichat/web dev",
+    "build": "pnpm --filter @omnichat/shared build && pnpm --filter @omnichat/api build && pnpm --filter @omnichat/web build",
+    "typecheck": "pnpm --filter @omnichat/shared build && pnpm -r typecheck",
+    "test": "pnpm --filter @omnichat/api test && pnpm --filter @omnichat/web test",
+    "test:api": "pnpm --filter @omnichat/api test",
+    "test:web": "pnpm --filter @omnichat/web test",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "db:migrate": "pnpm --filter @omnichat/api db:migrate"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "typescript": "^5.8.2"
+  }
+}
